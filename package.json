@@ -1,0 +1,14 @@
+{
+  "name": "review-mode",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Click-to-comment review overlay, its feedback API and CLI, for any site",
+  "type": "module",
+  "exports": {
+    "./boot": { "types": "./boot.d.ts", "default": "./boot.js" },
+    "./server": { "types": "./server.d.ts", "default": "./server.js" }
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
