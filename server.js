@@ -28,11 +28,11 @@ function ensureSchema(sql) {
 const TEXT = ['page', 'target', 'snippet', 'source', 'viewport', 'reviewer', 'note'];
 const frac = (v) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : null);
 
-/** Serves GET ?page= (open comments) and POST (new comment), both gated by the x-review-key header. */
-export function feedbackHandler({ sql, key, site }) {
+/** Serves GET ?page= (open comments) and POST (new comment), gated by the x-review-key header unless `open`. */
+export function feedbackHandler({ sql, key, open = false, site }) {
   return async (request) => {
-    if (!sql || !key) return new Response('review mode not configured', { status: 503 });
-    if (request.headers.get('x-review-key') !== key) return new Response('bad review key', { status: 401 });
+    if (!sql || !(key || open)) return new Response('review mode not configured', { status: 503 });
+    if (!open && request.headers.get('x-review-key') !== key) return new Response('bad review key', { status: 401 });
     await ensureSchema(sql);
 
     if (request.method === 'GET') {

@@ -30,6 +30,7 @@ test('comments flow from overlay POST to GET pins to CLI text', async () => {
 
   assert.equal((await feedbackHandler({ site: 'x' })(req('GET'))).status, 503);
   assert.equal((await handle(req('GET', undefined, 'wrong'))).status, 401);
+  assert.equal((await feedbackHandler({ sql, open: true, site: 'example.com' })(req('GET', undefined, ''))).status, 200);
   assert.equal(await (await handle(req('POST', { page: '/a/', target: 'body' }))).text(), 'page, target and note required');
 
   const posted = await handle(req('POST', { page: '/a/', target: '#hero > h1', snippet: 'Hi', viewport: '390x844', reviewer: 'Asha', note: 'Bigger', x: 0.5, y: 2 }));

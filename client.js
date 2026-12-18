@@ -68,13 +68,17 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 
-export function start({ key, prefix, endpoint = '/api/feedback/' }) {
+/** Shows the overlay; returns stop(), which removes it. Exit calls onExit. */
+export function start({ key, prefix, endpoint = '/api/feedback/', onExit }) {
   const NAME_KEY = `${prefix}-reviewer`;
-  document.head.append(h('style', { textContent: STYLE }));
+  const off = new AbortController();
+  const signal = off.signal;
+  const style = h('style', { textContent: STYLE });
+  document.head.append(style);
   const api = (init) =>
     fetch(`${endpoint}?page=${encodeURIComponent(location.pathname)}`, {
       ...init,
-      headers: { 'content-type': 'application/json', 'x-review-key': key },
+      headers: { 'content-type': 'application/json', ...(key && { 'x-review-key': key }) },
     });
   const ui = (n) => n instanceof Element && !!n.closest('.rv-ui');
   let hovered = null;
@@ -83,12 +87,9 @@ export function start({ key, prefix, endpoint = '/api/feedback/' }) {
   const layer = h('div', { className: 'rv-layer' });
   const status = h('span');
   const showName = () => (status.textContent = `Commenting as ${localStorage.getItem(NAME_KEY) ?? '…'}. Click anything. Alt to use the site.`);
-  const exit = h('button', { type: 'button', textContent: 'Exit' });
-  exit.onclick = () => {
-    localStorage.removeItem(`${prefix}-review`);
-    location.href = location.pathname;
-  };
-  document.body.append(layer, h('div', { className: 'rv-ui rv-bar' }, status, exit));
+  const exit = h('button', { type: 'button', textContent: 'Exit', onclick: onExit });
+  const bar = h('div', { className: 'rv-ui rv-bar' }, status, exit);
+  document.body.append(layer, bar);
   showName();
 
   // Popover (new comment form or comment card) placed at a page point, kept inside the viewport
@@ -142,17 +143,19 @@ export function start({ key, prefix, endpoint = '/api/feedback/' }) {
     .then((cs) => cs.forEach(addPin));
   let queued = 0;
   const relayout = () => (queued ||= requestAnimationFrame(() => ((queued = 0), layout())));
-  new ResizeObserver(relayout).observe(document.body);
-  addEventListener('resize', relayout);
-  addEventListener('load', relayout);
-  document.addEventListener('transitionend', relayout); // reveal animations move targets
-  new MutationObserver(relayout).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] }); // tabs show and hide targets
+  const resized = new ResizeObserver(relayout);
+  resized.observe(document.body);
+  const toggled = new MutationObserver(relayout); // tabs show and hide targets
+  toggled.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  addEventListener('resize', relayout, { signal });
+  addEventListener('load', relayout, { signal });
+  document.addEventListener('transitionend', relayout, { signal }); // reveal animations move targets
 
   document.addEventListener('mouseover', (e) => {
     hovered?.classList.remove('rv-hover');
     hovered = e.altKey || ui(e.target) ? null : e.target;
     hovered?.classList.add('rv-hover');
-  });
+  }, { signal });
 
   document.addEventListener(
     'click',
@@ -163,7 +166,7 @@ export function start({ key, prefix, endpoint = '/api/feedback/' }) {
       // Like Canva/Notion: a click outside an open popover only dismisses it
       if (!closePopover()) compose(e.target, e.pageX, e.pageY);
     },
-    true,
+    { capture: true, signal },
   );
 
   function compose(target, pageX, pageY) {
@@ -212,4 +215,14 @@ export function start({ key, prefix, endpoint = '/api/feedback/' }) {
     popover(form, pageX, pageY, target);
     note.focus();
   }
+
+  return () => {
+    off.abort();
+    resized.disconnect();
+    toggled.disconnect();
+    cancelAnimationFrame(queued);
+    closePopover();
+    hovered?.classList.remove('rv-hover');
+    for (const el of [style, layer, bar]) el.remove();
+  };
 }
